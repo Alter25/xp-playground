@@ -25,12 +25,14 @@ const ICON = {
   log: '', info: 'ℹ', warn: '⚠', error: '✕', throw: '✕', return: '←', table: '⊞',
 }
 
+const DIAGNOSTIC_ICON = { 8: '✕', 4: '⚠', 2: 'ℹ', 1: '•' }
+
 function Value({ val }) {
   if (!val) return null
   return <span style={{ color: VALUE_COLORS[val.type] || 'var(--text)' }}>{val.display}</span>
 }
 
-function Entry({ entry, index, onHoverLine, onClearHover }) {
+function Entry({ entry, index, onGoToLine, onHoverLine, onClearHover }) {
   const color    = TYPE_COLORS[entry.type] || 'var(--text)'
   const hasLine  = entry.line != null
   const icon     = ICON[entry.type] || ''
@@ -39,6 +41,8 @@ function Entry({ entry, index, onHoverLine, onClearHover }) {
     <div
       className={`entry entry-${entry.type}${hasLine ? ' entry-hoverable' : ''}`}
       style={{ color }}
+      title={hasLine ? `Ir a la línea ${entry.line}` : undefined}
+      onClick={hasLine ? () => onGoToLine?.(entry.line) : undefined}
       onMouseEnter={hasLine ? () => onHoverLine(entry.line) : undefined}
       onMouseLeave={hasLine ? onClearHover : undefined}
     >
@@ -63,12 +67,37 @@ function Entry({ entry, index, onHoverLine, onClearHover }) {
   )
 }
 
-export default function Output({ entries, running, execTime, onHoverLine, onClearHover }) {
+function Diagnostics({ markers, onGoToLine }) {
+  if (!markers?.length) return null
+
+  return (
+    <div className="diagnostics">
+      <div className="diagnostics-header">
+        <span>Problemas</span>
+        <span className="diagnostic-count">{markers.length}</span>
+      </div>
+      {markers.map((marker, i) => (
+        <button
+          key={`${marker.startLineNumber}:${marker.startColumn}:${i}`}
+          className={`diagnostic diagnostic-${marker.severity}`}
+          title={marker.message}
+          onClick={() => onGoToLine?.(marker.startLineNumber, marker.startColumn)}
+        >
+          <span className="diagnostic-icon">{DIAGNOSTIC_ICON[marker.severity] ?? '•'}</span>
+          <span className="diagnostic-message">{marker.message}</span>
+          <span className="diagnostic-location">{marker.startLineNumber}:{marker.startColumn}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export default function Output({ entries, running, execTime, diagnostics, onGoToLine, onHoverLine, onClearHover }) {
   const bottomRef = useRef(null)
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [entries])
+  }, [entries, diagnostics])
 
   return (
     <div className="output">
@@ -78,7 +107,8 @@ export default function Output({ entries, running, execTime, onHoverLine, onClea
         {!running && execTime != null && <span className="exec-time">{execTime.toFixed(1)}ms</span>}
       </div>
       <div className="output-body">
-        {entries.length === 0 && !running && (
+        <Diagnostics markers={diagnostics} onGoToLine={onGoToLine} />
+        {entries.length === 0 && !running && !diagnostics?.length && (
           <div className="output-empty">Escribe código para ver los resultados</div>
         )}
         {entries.map((entry, i) => (
@@ -86,6 +116,7 @@ export default function Output({ entries, running, execTime, onHoverLine, onClea
             key={entry.id ?? i}
             index={i}
             entry={entry}
+            onGoToLine={onGoToLine}
             onHoverLine={onHoverLine}
             onClearHover={onClearHover}
           />

@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react'
+import React, { useState, useCallback, useRef, useEffect } from 'react'
 import Editor from './components/Editor'
 import ErrorBoundary from './components/ErrorBoundary'
 import Output from './components/Output'
@@ -73,9 +73,13 @@ export default function App() {
   const [theme, setTheme] = useState(
     () => localStorage.getItem('xp-theme') ?? DEFAULT_THEME
   )
-  const [vimMode, setVimMode] = useState(
-    () => localStorage.getItem('xp-vim') === 'true'
-  )
+  const [vimVariant, setVimVariant] = useState(() => {
+    const saved = localStorage.getItem('xp-vim-variant')
+    if (saved === 'off' || saved === 'vim' || saved === 'nvim') return saved
+    return localStorage.getItem('xp-vim') === 'true' ? 'vim' : 'off'
+  })
+  const [diagnostics, setDiagnostics] = useState({ tabId: null, markers: [] })
+  const visibleDiagnostics = diagnostics.tabId === activeTabId ? diagnostics.markers : []
 
   const editorRef     = useRef(null)
   const monacoRef     = useRef(null)
@@ -135,29 +139,40 @@ export default function App() {
     updateTab(activeTabId, updates)
   }, [activeTab, activeTabId, updateTab])
 
+  // ── Native menu actions ────────────────────────────────────────────────────
+  useEffect(() => {
+    if (!window.xp?.onMenuAction) return
+    const unsubscribe = window.xp.onMenuAction((action) => {
+      if (action === 'new-file') handleNew()
+      if (action === 'new-tab') addTab()
+      if (action === 'open') handleOpen()
+      if (action === 'save') handleSave()
+      if (action === 'save-as') handleSaveAs()
+      if (action === 'close-tab') closeTab(activeTabId)
+      if (action === 'open-plugins') window.xp.openPluginsDir()
+    })
+    return () => unsubscribe?.()
+  }, [handleNew, handleOpen, handleSave, handleSaveAs, addTab, closeTab, activeTabId])
+
   // ── Keyboard shortcuts ─────────────────────────────────────────────────────
   useEffect(() => {
     const onKey = (e) => {
-      if (!e.ctrlKey && !e.metaKey) return
-      if (e.key === 'n') { e.preventDefault(); handleNew() }
-      if (e.key === 'o') { e.preventDefault(); handleOpen() }
-      if (e.key === 't') { e.preventDefault(); addTab() }
-      if (e.key === 'w') { e.preventDefault(); closeTab(activeTabId) }
-      if (e.key === 'Enter') { e.preventDefault(); runNowRef.current?.() }
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        e.preventDefault()
+        runNowRef.current?.()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [handleNew, handleOpen, addTab, closeTab, activeTabId, runNowRef])
+  }, [runNowRef])
 
   // ── Monaco setup ───────────────────────────────────────────────────────────
   const handleThemeChange = useCallback((id) => setTheme(id), [])
 
-  const handleToggleVim = useCallback(() => {
-    setVimMode(prev => {
-      const next = !prev
-      localStorage.setItem('xp-vim', String(next))
-      return next
-    })
+  const handleVimVariantChange = useCallback((variant) => {
+    setVimVariant(variant)
+    localStorage.setItem('xp-vim-variant', variant)
+    localStorage.setItem('xp-vim', String(variant !== 'off'))
   }, [])
 
   const handleEditorMount = useCallback((editor, monaco) => {
@@ -201,6 +216,18 @@ export default function App() {
 
   const clearHighlight = useCallback(() => decorationRef.current?.clear(), [])
 
+  const handleDiagnostics = useCallback((markers) => {
+    setDiagnostics({ tabId: activeTabId, markers: markers ?? [] })
+  }, [activeTabId])
+
+  const goToLine = useCallback((line, column = 1) => {
+    const editor = editorRef.current
+    if (!editor || !line) return
+    editor.revealLineInCenterIfOutsideViewport(line)
+    editor.setPosition({ lineNumber: line, column })
+    editor.focus()
+  }, [])
+
   if (!activeTab) return null
 
   const isPreview = activeTab.language === 'jsx' || activeTab.language === 'tsx'
@@ -213,7 +240,7 @@ export default function App() {
         language={activeTab.language}
         currentTheme={theme}
         layout={layout}
-        vimMode={vimMode}
+        vimVariant={vimVariant}
         onNew={handleNew}
         onNewTab={() => addTab()}
         onOpen={handleOpen}
@@ -223,7 +250,7 @@ export default function App() {
         onSetLanguage={setLanguage}
         onThemeChange={handleThemeChange}
         onLayoutChange={handleLayoutChange}
-        onToggleVim={handleToggleVim}
+        onVimVariantChange={handleVimVariantChange}
       />
       <TabBar
         tabs={tabs}
@@ -244,7 +271,8 @@ export default function App() {
               onEditorMount={handleEditorMount}
               onSave={handleSave}
               onRun={() => runNowRef.current?.()}
-              vimMode={vimMode}
+              onDiagnostics={handleDiagnostics}
+              vimVariant={vimVariant}
             />
           </ErrorBoundary>
         </div>
@@ -262,6 +290,8 @@ export default function App() {
                   entries={activeTab.output}
                   running={runningTabId === activeTabId}
                   execTime={activeTab.execTime}
+                  diagnostics={visibleDiagnostics}
+                  onGoToLine={goToLine}
                   onHoverLine={highlightLine}
                   onClearHover={clearHighlight}
                 />
@@ -272,6 +302,8 @@ export default function App() {
               entries={activeTab.output}
               running={runningTabId === activeTabId}
               execTime={activeTab.execTime}
+              diagnostics={visibleDiagnostics}
+              onGoToLine={goToLine}
               onHoverLine={highlightLine}
               onClearHover={clearHighlight}
             />

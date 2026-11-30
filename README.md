@@ -1,6 +1,6 @@
 # XP Playground
 
-A desktop code playground for Linux built with Electron, React, and Monaco Editor — the same engine that powers VS Code. Write JavaScript, TypeScript, JSX, TSX, or Python and see the results instantly, with full IntelliSense and a live component preview for JSX/TSX.
+A desktop code playground for macOS built with Electron, React, and Monaco Editor — the same engine that powers VS Code. Write JavaScript, TypeScript, JSX, TSX, or Python and see the results instantly, with full IntelliSense and a live component preview for JSX/TSX.
 
 ---
 
@@ -9,33 +9,40 @@ A desktop code playground for Linux built with Electron, React, and Monaco Edito
 - **Live execution** — code runs automatically as you type (debounced). No run button needed.
 - **JSX/TSX live preview** — React components render in a sandboxed iframe with Tailwind v4 support.
 - **Five languages** — JavaScript, TypeScript, JSX, TSX, and Python.
-- **Monaco Editor** — VS Code's editing engine with full IntelliSense, bracket colorization, font ligatures, and TypeScript/React type definitions built in.
-- **Vim mode** — toggle a full Vim keybinding layer (powered by `monaco-vim`) with a single click. Statusbar shows the current mode (`NORMAL`, `INSERT`, `VISUAL`).
+- **Monaco Editor** — VS Code's editing engine with full IntelliSense, local TypeScript worker (syntax/type diagnostics as you type), bracket colorization, font ligatures, and React type definitions built in.
+- **Vim / Neovim mode** — choose Vim or Neovim (with your translated `~/.config/nvim` settings) from the titlebar dropdown, powered by `monaco-vim`. Statusbar shows the current mode (`NORMAL`, `INSERT`, `VISUAL`).
 - **Multiple tabs** — each tab keeps its own code, output, and language independently.
 - **Resizable panels** — drag the divider between editor and output. Four layout presets: editor left/right, top/bottom.
 - **Seven themes** — Dark, Light, Monokai, Dracula, One Dark, Nord, Solarized Dark.
 - **File system** — open and save files via native OS dialogs. Supports `.js`, `.ts`, `.jsx`, `.tsx`, `.py`.
-- **Plugin system** — extend Monaco with custom completions, hover docs, snippets, or new languages. Drop a `.js` file in `~/.config/xp/plugins/` and it loads on startup.
+- **Plugin system** — extend Monaco with custom completions, hover docs, snippets, or new languages. Drop a `.js` file in `~/Library/Application Support/XP Playground/plugins/` and it loads on startup.
 - **Tailwind autocomplete** — class suggestions fire inside `className`, `cn()`, `clsx()`, and `cva()` attributes.
-- **Line tracking** — every `console.log` entry shows its source line number. Hover an output entry to highlight the corresponding line in the editor.
-- **Frameless window** — custom titlebar with minimize / maximize / close controls. Supports transparency and rounded corners (requires a compositor).
+- **Errors with navigation** — TS/JS problems appear as squiggles in the editor and in the Output panel; click any problem or runtime error to jump to its line. Hover an entry to highlight it.
+- **Native macOS window** — hidden-inset titlebar with native traffic lights, an opaque window, and a native application menu with `⌘` shortcuts.
 
 ---
 
 ## Installation
 
-### From release (AppImage)
+### Build and install locally
+
+Requires macOS on Apple Silicon, Node.js 20+, and optionally Python 3.
 
 ```bash
-# Clone and install
 git clone https://github.com/Alter25/xp-playground.git
 cd xp-playground
-npm install
+npm ci
 npm run electron:build
-bash install.sh
+bash install-macos.sh
 ```
 
-`install.sh` copies the AppImage to `~/.local/bin/xp-playground.AppImage` and creates a `.desktop` entry so the app appears in your application launcher.
+`electron:build` creates an unsigned `arm64` DMG and ZIP in `release/`. `install-macos.sh` copies `XP Playground.app` to `~/Applications`.
+
+Because the build is unsigned, macOS Gatekeeper may require right-click → **Open** the first time. You can also remove the quarantine attribute manually:
+
+```bash
+xattr -dr com.apple.quarantine "$HOME/Applications/XP Playground.app"
+```
 
 ### Development mode
 
@@ -60,7 +67,7 @@ Editor (renderer) → IPC → node:vm sandbox (main) → serialized output → I
 
 ### Python
 
-Python code is written to a temporary file and executed as a child process (`python3`). A small runner script injected at startup replaces the built-in `print` with a version that records each call's line number and returns all output as JSON over stdout.
+Python code is written to a temporary file and executed as a child process. The app resolves Python from `/opt/homebrew/bin/python3`, `/usr/local/bin/python3`, then `/usr/bin/python3`; set `XP_PYTHON` to override the executable. A small runner script injected at startup replaces the built-in `print` with a version that records each call's line number and returns all output as JSON over stdout.
 
 ### JSX / TSX live preview
 
@@ -76,7 +83,11 @@ Editor → esbuild (main) → ESM blob → iframe import() → ReactDOM.createRo
 
 ### Vim mode
 
-Clicking the **VIM** button in the titlebar calls `initVimMode(editor, statusbarNode)` from `monaco-vim`. The statusbar below the editor shows the current mode. The cursor turns cyan (`#00ffff`) to match a standard Neovim cursor style. The preference persists in `localStorage`.
+The **VIM** dropdown in the titlebar selects `Desactivado`, `Vim` or `Neovim (mi config)`. Both active options call `initVimMode(editor, statusbarNode)` from `monaco-vim`, and the statusbar below the editor shows the current mode. Neovim mode applies the user's `~/.config/nvim` settings translated to Monaco: cyan cursor (`#00ffff` with `#1e1e2e` foreground), absolute line numbers, smooth scrolling and `Alt+J` / `Alt+K` to move the current line or visual selection down/up and reindent (from `lua/config/options.lua` and `lua/config/keymaps.lua`). The preference persists in `localStorage`.
+
+### TypeScript diagnostics
+
+Monaco is loaded from the bundled `monaco-editor` package (no CDN) with its TypeScript and editor workers (`src/monacoSetup.js`). Syntax, type and suggestion diagnostics appear as squiggles in the editor and are mirrored in a **Problemas** section at the top of the Output panel. Click a problem — or any console entry with a source line — to reveal and focus that line in the editor.
 
 ---
 
@@ -93,7 +104,7 @@ Clicking the **VIM** button in the titlebar calls `initVimMode(editor, statusbar
 | Preview styles | `@tailwindcss/browser` v4 |
 | Vim bindings | `monaco-vim` |
 | Build tool | Vite 6 |
-| Packaging | electron-builder (AppImage) |
+| Packaging | electron-builder (DMG + ZIP, arm64) |
 
 ---
 
@@ -101,11 +112,14 @@ Clicking the **VIM** button in the titlebar calls `initVimMode(editor, statusbar
 
 | Shortcut | Action |
 |---|---|
-| `Ctrl+S` | Save file |
-| `Ctrl+N` | New file |
-| `Ctrl+T` | New tab |
-| `Ctrl+W` | Close tab |
-| `Ctrl+O` | Open file |
+| `⌘S` | Save file |
+| `⌘⇧S` | Save as… |
+| `⌘N` | New file |
+| `⌘T` | New tab |
+| `⌘W` | Close tab |
+| `⌘⇧W` | Close window |
+| `⌘O` | Open file |
+| `⌘↩` | Run code |
 
 ---
 
@@ -125,12 +139,12 @@ Clicking the **VIM** button in the titlebar calls `initVimMode(editor, statusbar
 
 ## Plugin system
 
-Drop any `.js` file in `~/.config/xp/plugins/` and it will be loaded when the editor mounts. Open the folder from inside the app via **Archivo → Carpeta de plugins…**
+Drop any `.js` file in `~/Library/Application Support/XP Playground/plugins/` and it will be loaded when the editor mounts. Open the folder from inside the app via **Archivo → Carpeta de plugins…**
 
 A plugin exports a default object with an `activate` function that receives the Monaco namespace, the editor instance, and a disposal callback:
 
 ```js
-// ~/.config/xp/plugins/my-plugin.js
+// ~/Library/Application Support/XP Playground/plugins/my-plugin.js
 
 export default {
   name: 'my-plugin',
@@ -157,7 +171,8 @@ Plugins can register completion providers, hover providers, code actions, Monarc
 ```
 xp/
 ├── electron/
-│   ├── main.js          # Main process: IPC handlers, code runners, esbuild transforms
+│   ├── main.js          # Main process: window, IPC handlers, Python resolver, esbuild transforms
+│   ├── menu.js          # Native macOS application menu and shortcuts
 │   └── preload.js       # Context bridge exposing window.xp to the renderer
 ├── src/
 │   ├── components/
@@ -165,10 +180,11 @@ xp/
 │   │   ├── Output.jsx   # Console output panel with line highlighting
 │   │   ├── PreviewPane.jsx  # Sandboxed iframe renderer for JSX/TSX
 │   │   ├── TabBar.jsx   # Multi-tab bar
-│   │   ├── TitleBar.jsx # Custom frameless titlebar (file menu, lang, theme, layout, vim toggle)
+│   │   ├── TitleBar.jsx # Hidden-inset titlebar (file menu, lang, theme, layout, vim/nvim selector)
 │   │   └── ThemeSelector.jsx
 │   ├── lib/
-│   │   ├── pluginLoader.js   # Loads ~/.config/xp/plugins/*.js at editor mount
+│   │   ├── pluginLoader.js   # Loads plugins from Application Support at editor mount
+│   │   ├── nvimConfig.js     # Translated ~/.config/nvim options and keymaps for Monaco
 │   │   └── tailwindClasses.js  # Full Tailwind class list for completions
 │   ├── assets/
 │   │   ├── react-bundle.js    # Pre-bundled React IIFE for iframe injection
@@ -177,7 +193,7 @@ xp/
 │   └── themes.js        # Theme definitions (CSS vars + Monaco token rules)
 ├── scripts/
 │   └── gen-preview-bundles.mjs  # Build step: bundles React and Tailwind for the iframe
-├── install.sh           # Installs AppImage to ~/.local/bin and creates .desktop entry
+├── install-macos.sh     # Copies the built .app to ~/Applications
 └── vite.config.js
 ```
 
@@ -192,9 +208,15 @@ npm run electron:build
 Runs in sequence:
 1. `gen-preview-bundles.mjs` — bundles React and Tailwind into `src/assets/` for offline iframe use
 2. `vite build` — compiles the renderer and Electron entry points
-3. `electron-builder` — packages everything as a Linux AppImage
+3. `electron-builder` — packages an unsigned `arm64` DMG and ZIP
 
-The output is `release/XP Playground-x.x.x.AppImage`.
+Outputs:
+
+```
+release/XP Playground-1.0.0-arm64.dmg
+release/XP Playground-1.0.0-arm64.zip
+release/mac-arm64/XP Playground.app
+```
 
 ---
 
