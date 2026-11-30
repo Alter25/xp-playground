@@ -73,9 +73,11 @@ export default function App() {
   const [theme, setTheme] = useState(
     () => localStorage.getItem('xp-theme') ?? DEFAULT_THEME
   )
-  const [vimMode, setVimMode] = useState(
-    () => localStorage.getItem('xp-vim') === 'true'
-  )
+  const [vimVariant, setVimVariant] = useState(() => {
+    const saved = localStorage.getItem('xp-vim-variant')
+    if (saved === 'off' || saved === 'vim' || saved === 'nvim') return saved
+    return localStorage.getItem('xp-vim') === 'true' ? 'vim' : 'off'
+  })
 
   const editorRef     = useRef(null)
   const monacoRef     = useRef(null)
@@ -165,12 +167,10 @@ export default function App() {
   // ── Monaco setup ───────────────────────────────────────────────────────────
   const handleThemeChange = useCallback((id) => setTheme(id), [])
 
-  const handleToggleVim = useCallback(() => {
-    setVimMode(prev => {
-      const next = !prev
-      localStorage.setItem('xp-vim', String(next))
-      return next
-    })
+  const handleVimVariantChange = useCallback((variant) => {
+    setVimVariant(variant)
+    localStorage.setItem('xp-vim-variant', variant)
+    localStorage.setItem('xp-vim', String(variant !== 'off'))
   }, [])
 
   const handleEditorMount = useCallback((editor, monaco) => {
@@ -226,7 +226,7 @@ export default function App() {
         language={activeTab.language}
         currentTheme={theme}
         layout={layout}
-        vimMode={vimMode}
+        vimVariant={vimVariant}
         onNew={handleNew}
         onNewTab={() => addTab()}
         onOpen={handleOpen}
@@ -236,7 +236,7 @@ export default function App() {
         onSetLanguage={setLanguage}
         onThemeChange={handleThemeChange}
         onLayoutChange={handleLayoutChange}
-        onToggleVim={handleToggleVim}
+        onVimVariantChange={handleVimVariantChange}
       />
       <TabBar
         tabs={tabs}
@@ -257,7 +257,7 @@ export default function App() {
               onEditorMount={handleEditorMount}
               onSave={handleSave}
               onRun={() => runNowRef.current?.()}
-              vimMode={vimMode}
+              vimVariant={vimVariant}
             />
           </ErrorBoundary>
         </div>

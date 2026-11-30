@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react'
 import ThemeSelector from './ThemeSelector'
+import { VIM_VARIANTS } from '../lib/nvimConfig.js'
 import './TitleBar.css'
 
 function useClickOutside(ref, onClose) {
@@ -162,21 +163,46 @@ function LayoutSelector({ layout, onLayoutChange }) {
   )
 }
 
-function VimToggle({ active, onToggle }) {
+function VimModeSelector({ variant, onChange }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+  useClickOutside(ref, () => setOpen(false))
+  const current = VIM_VARIANTS.find(v => v.id === variant) ?? VIM_VARIANTS[0]
+
   return (
-    <button
-      className={`vim-toggle${active ? ' vim-toggle-active' : ''}`}
-      onClick={onToggle}
-      title={active ? 'Desactivar modo Vim' : 'Activar modo Vim'}
-    >
-      VIM
-    </button>
+    <div ref={ref} className="vim-selector">
+      <button
+        className={`vim-toggle${variant !== 'off' ? ' vim-toggle-active' : ''}`}
+        onClick={() => setOpen(o => !o)}
+        title="Configuración Vim / Neovim"
+      >
+        {current.abbr}
+        <svg width="7" height="4" viewBox="0 0 7 4" fill="currentColor" style={{ opacity: 0.6 }}>
+          <path d="M0 0l3.5 4L7 0z" />
+        </svg>
+      </button>
+      {open && (
+        <div className="vim-popup">
+          {VIM_VARIANTS.map(v => (
+            <button
+              key={v.id}
+              className={`vim-option${v.id === variant ? ' vim-option-active' : ''}`}
+              onClick={() => { onChange(v.id); setOpen(false) }}
+            >
+              <span className={`vim-badge vim-badge-${v.id}`}>{v.abbr}</span>
+              <span>{v.label}</span>
+              {v.id === variant && <span className="lang-check">✓</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 
 export default function TitleBar({
-  fileName, isDirty, language, currentTheme, layout, vimMode,
-  onNew, onNewTab, onOpen, onSave, onSaveAs, onCloseTab, onSetLanguage, onThemeChange, onLayoutChange, onToggleVim,
+  fileName, isDirty, language, currentTheme, layout, vimVariant,
+  onNew, onNewTab, onOpen, onSave, onSaveAs, onCloseTab, onSetLanguage, onThemeChange, onLayoutChange, onVimVariantChange,
 }) {
   return (
     <div className="titlebar">
@@ -206,7 +232,7 @@ export default function TitleBar({
 
       <div className="titlebar-sep" />
 
-      <VimToggle active={vimMode} onToggle={onToggleVim} />
+      <VimModeSelector variant={vimVariant} onChange={onVimVariantChange} />
 
       <div className="titlebar-drag">
         <span className="titlebar-filename">

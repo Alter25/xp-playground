@@ -10,7 +10,7 @@ A desktop code playground for macOS built with Electron, React, and Monaco Edito
 - **JSX/TSX live preview** — React components render in a sandboxed iframe with Tailwind v4 support.
 - **Five languages** — JavaScript, TypeScript, JSX, TSX, and Python.
 - **Monaco Editor** — VS Code's editing engine with full IntelliSense, bracket colorization, font ligatures, and TypeScript/React type definitions built in.
-- **Vim mode** — toggle a full Vim keybinding layer (powered by `monaco-vim`) with a single click. Statusbar shows the current mode (`NORMAL`, `INSERT`, `VISUAL`).
+- **Vim / Neovim mode** — choose Vim or Neovim (with your translated `~/.config/nvim` settings) from the titlebar dropdown, powered by `monaco-vim`. Statusbar shows the current mode (`NORMAL`, `INSERT`, `VISUAL`).
 - **Multiple tabs** — each tab keeps its own code, output, and language independently.
 - **Resizable panels** — drag the divider between editor and output. Four layout presets: editor left/right, top/bottom.
 - **Seven themes** — Dark, Light, Monokai, Dracula, One Dark, Nord, Solarized Dark.
@@ -83,7 +83,7 @@ Editor → esbuild (main) → ESM blob → iframe import() → ReactDOM.createRo
 
 ### Vim mode
 
-Clicking the **VIM** button in the titlebar calls `initVimMode(editor, statusbarNode)` from `monaco-vim`. The statusbar below the editor shows the current mode. The cursor turns cyan (`#00ffff`) to match a standard Neovim cursor style. The preference persists in `localStorage`.
+The **VIM** dropdown in the titlebar selects `Desactivado`, `Vim` or `Neovim (mi config)`. Both active options call `initVimMode(editor, statusbarNode)` from `monaco-vim`, and the statusbar below the editor shows the current mode. Neovim mode applies the user's `~/.config/nvim` settings translated to Monaco: cyan cursor (`#00ffff` with `#1e1e2e` foreground), absolute line numbers, smooth scrolling and `Alt+J` / `Alt+K` to move the current line or visual selection down/up and reindent (from `lua/config/options.lua` and `lua/config/keymaps.lua`). The preference persists in `localStorage`.
 
 ---
 
@@ -176,10 +176,11 @@ xp/
 │   │   ├── Output.jsx   # Console output panel with line highlighting
 │   │   ├── PreviewPane.jsx  # Sandboxed iframe renderer for JSX/TSX
 │   │   ├── TabBar.jsx   # Multi-tab bar
-│   │   ├── TitleBar.jsx # Hidden-inset titlebar (file menu, lang, theme, layout, vim toggle)
+│   │   ├── TitleBar.jsx # Hidden-inset titlebar (file menu, lang, theme, layout, vim/nvim selector)
 │   │   └── ThemeSelector.jsx
 │   ├── lib/
 │   │   ├── pluginLoader.js   # Loads plugins from Application Support at editor mount
+│   │   ├── nvimConfig.js     # Translated ~/.config/nvim options and keymaps for Monaco
 │   │   └── tailwindClasses.js  # Full Tailwind class list for completions
 │   ├── assets/
 │   │   ├── react-bundle.js    # Pre-bundled React IIFE for iframe injection

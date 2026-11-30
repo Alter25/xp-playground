@@ -4,6 +4,7 @@ import { initVimMode } from 'monaco-vim'
 import { activatePlugins } from '../lib/pluginLoader.js'
 import { REACT_MODULE_TYPES, REACT_JSX_GLOBALS } from '../lib/reactTypes.js'
 import { registerAllProviders } from '../lib/completionProviders.js'
+import { applyNvimConfig } from '../lib/nvimConfig.js'
 
 // Lazy-loaded only when the user triggers completions in a JSX/TSX file
 let _twClasses = null
@@ -17,7 +18,7 @@ function getTwClasses() {
 const MONACO_LANG = { jsx: 'javascript', tsx: 'typescript' }
 const MODEL_EXT  = { jsx: 'jsx', tsx: 'tsx', javascript: 'js', typescript: 'ts', python: 'py' }
 
-export default function Editor({ path, value, language = 'javascript', onChange, onEditorMount, onSave, onRun, vimMode = false }) {
+export default function Editor({ path, value, language = 'javascript', onChange, onEditorMount, onSave, onRun, vimVariant = 'off' }) {
   const monacoLang = MONACO_LANG[language] ?? language
   // Uri with the right extension so the TS worker activates JSX intellisense
   const modelPath = `${path}.${MODEL_EXT[language] ?? language}`
@@ -25,11 +26,12 @@ export default function Editor({ path, value, language = 'javascript', onChange,
   const editorRef    = useRef(null)
   const valueRef     = useRef(value)
   const vimRef       = useRef(null)
+  const nvimCleanupRef = useRef(null)
   const statusbarRef = useRef(null)
-  const vimModeRef   = useRef(vimMode)
+  const vimVariantRef = useRef(vimVariant)
   const onRunRef     = useRef(onRun)
   valueRef.current = value
-  vimModeRef.current = vimMode
+  vimVariantRef.current = vimVariant
   onRunRef.current = onRun
 
   // When language changes, the model path changes and Monaco may restore a stale
@@ -43,22 +45,41 @@ export default function Editor({ path, value, language = 'javascript', onChange,
     }
   }, [modelPath])
 
-  // Activate / deactivate vim mode + sync cursor style
+  // Activate / deactivate vim mode + apply the selected configuration
   useEffect(() => {
     const editor = editorRef.current
     if (!editor || !statusbarRef.current) return
-    if (vimMode) {
-      if (!vimRef.current) vimRef.current = initVimMode(editor, statusbarRef.current)
-      editor.updateOptions({ cursorStyle: 'block' })
-    } else {
-      vimRef.current?.dispose()
-      vimRef.current = null
+
+    nvimCleanupRef.current?.()
+    nvimCleanupRef.current = null
+    vimRef.current?.dispose()
+    vimRef.current = null
+
+    if (vimVariant === 'off') {
       editor.updateOptions({ cursorStyle: 'line' })
+      return
     }
-  }, [vimMode])
+
+    const adapter = initVimMode(editor, statusbarRef.current)
+    vimRef.current = adapter
+    if (vimVariant === 'nvim') nvimCleanupRef.current = applyNvimConfig(editor, adapter)
+    editor.updateOptions({ cursorStyle: 'block' })
+
+    return () => {
+      nvimCleanupRef.current?.()
+      nvimCleanupRef.current = null
+      adapter.dispose()
+      if (vimRef.current === adapter) vimRef.current = null
+    }
+  }, [vimVariant])
 
   // Cleanup on unmount
-  useEffect(() => () => { vimRef.current?.dispose(); vimRef.current = null }, [])
+  useEffect(() => () => {
+    nvimCleanupRef.current?.()
+    nvimCleanupRef.current = null
+    vimRef.current?.dispose()
+    vimRef.current = null
+  }, [])
 
   const handleMount = useCallback((editor, monaco) => {
     editorRef.current = editor
@@ -151,15 +172,18 @@ export default function Editor({ path, value, language = 'javascript', onChange,
     activatePlugins(monaco, editor)
 
     // Init vim if already enabled when editor mounts (use ref to avoid stale closure)
-    if (vimModeRef.current && statusbarRef.current && !vimRef.current) {
-      vimRef.current = initVimMode(editor, statusbarRef.current)
+    if (vimVariantRef.current !== 'off' && statusbarRef.current && !vimRef.current) {
+      const adapter = initVimMode(editor, statusbarRef.current)
+      vimRef.current = adapter
+      if (vimVariantRef.current === 'nvim') nvimCleanupRef.current = applyNvimConfig(editor, adapter)
+      editor.updateOptions({ cursorStyle: 'block' })
     }
 
     onEditorMount?.(editor, monaco)
   }, [onEditorMount, onSave])
 
   return (
-    <div className={`editor-wrap${vimMode ? ' vim-active' : ''}`}>
+    <div className={`editor-wrap${vimVariant !== 'off' ? ' vim-active' : ''}${vimVariant === 'nvim' ? ' nvim-active' : ''}`}>
       <MonacoEditor
         height="100%"
         wrapperProps={{ className: 'monaco-wrapper' }}
@@ -193,7 +217,7 @@ export default function Editor({ path, value, language = 'javascript', onChange,
           hideCursorInOverviewRuler: true,
 
           // ── Cursor (al estilo nvim) ──────────────────────────────────────────
-          cursorStyle: vimMode ? 'block' : 'line',
+          cursorStyle: vimVariant !== 'off' ? 'block' : 'line',
           cursorBlinking: 'smooth',
           cursorSmoothCaretAnimation: 'on',
           cursorWidth: 2,

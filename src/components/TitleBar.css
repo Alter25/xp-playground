@@ -14,6 +14,7 @@
 .lang-dropdown,
 .theme-selector,
 .layout-selector,
+.vim-selector,
 .vim-toggle {
   -webkit-app-region: no-drag;
 }
@@ -243,8 +244,16 @@
   color: var(--accent);
 }
 
-/* ── Vim toggle ── */
+/* ── Vim / Neovim selector ── */
+.vim-selector {
+  position: relative;
+  flex-shrink: 0;
+}
+
 .vim-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 1px;
@@ -266,4 +275,57 @@
   color: #00ffff;
   background: rgba(0, 255, 255, 0.08);
   border-color: rgba(0, 255, 255, 0.4);
+}
+
+.vim-popup {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 190px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px;
+  z-index: 1000;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+.vim-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+  transition: background 0.1s, color 0.1s;
+}
+
+.vim-option:hover,
+.vim-option-active {
+  background: var(--surface2);
+  color: var(--text);
+}
+
+.vim-badge {
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 3px;
+  letter-spacing: 0.3px;
+  min-width: 34px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.vim-badge-off {
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.vim-badge-vim,
+.vim-badge-nvim {
+  color: #00ffff;
+  background: rgba(0, 255, 255, 0.1);
 }
