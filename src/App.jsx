@@ -78,6 +78,8 @@ export default function App() {
     if (saved === 'off' || saved === 'vim' || saved === 'nvim') return saved
     return localStorage.getItem('xp-vim') === 'true' ? 'vim' : 'off'
   })
+  const [diagnostics, setDiagnostics] = useState({ tabId: null, markers: [] })
+  const visibleDiagnostics = diagnostics.tabId === activeTabId ? diagnostics.markers : []
 
   const editorRef     = useRef(null)
   const monacoRef     = useRef(null)
@@ -214,6 +216,18 @@ export default function App() {
 
   const clearHighlight = useCallback(() => decorationRef.current?.clear(), [])
 
+  const handleDiagnostics = useCallback((markers) => {
+    setDiagnostics({ tabId: activeTabId, markers: markers ?? [] })
+  }, [activeTabId])
+
+  const goToLine = useCallback((line, column = 1) => {
+    const editor = editorRef.current
+    if (!editor || !line) return
+    editor.revealLineInCenterIfOutsideViewport(line)
+    editor.setPosition({ lineNumber: line, column })
+    editor.focus()
+  }, [])
+
   if (!activeTab) return null
 
   const isPreview = activeTab.language === 'jsx' || activeTab.language === 'tsx'
@@ -257,6 +271,7 @@ export default function App() {
               onEditorMount={handleEditorMount}
               onSave={handleSave}
               onRun={() => runNowRef.current?.()}
+              onDiagnostics={handleDiagnostics}
               vimVariant={vimVariant}
             />
           </ErrorBoundary>
@@ -275,6 +290,8 @@ export default function App() {
                   entries={activeTab.output}
                   running={runningTabId === activeTabId}
                   execTime={activeTab.execTime}
+                  diagnostics={visibleDiagnostics}
+                  onGoToLine={goToLine}
                   onHoverLine={highlightLine}
                   onClearHover={clearHighlight}
                 />
@@ -285,6 +302,8 @@ export default function App() {
               entries={activeTab.output}
               running={runningTabId === activeTabId}
               execTime={activeTab.execTime}
+              diagnostics={visibleDiagnostics}
+              onGoToLine={goToLine}
               onHoverLine={highlightLine}
               onClearHover={clearHighlight}
             />

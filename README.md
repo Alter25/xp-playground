@@ -9,7 +9,7 @@ A desktop code playground for macOS built with Electron, React, and Monaco Edito
 - **Live execution** — code runs automatically as you type (debounced). No run button needed.
 - **JSX/TSX live preview** — React components render in a sandboxed iframe with Tailwind v4 support.
 - **Five languages** — JavaScript, TypeScript, JSX, TSX, and Python.
-- **Monaco Editor** — VS Code's editing engine with full IntelliSense, bracket colorization, font ligatures, and TypeScript/React type definitions built in.
+- **Monaco Editor** — VS Code's editing engine with full IntelliSense, local TypeScript worker (syntax/type diagnostics as you type), bracket colorization, font ligatures, and React type definitions built in.
 - **Vim / Neovim mode** — choose Vim or Neovim (with your translated `~/.config/nvim` settings) from the titlebar dropdown, powered by `monaco-vim`. Statusbar shows the current mode (`NORMAL`, `INSERT`, `VISUAL`).
 - **Multiple tabs** — each tab keeps its own code, output, and language independently.
 - **Resizable panels** — drag the divider between editor and output. Four layout presets: editor left/right, top/bottom.
@@ -17,7 +17,7 @@ A desktop code playground for macOS built with Electron, React, and Monaco Edito
 - **File system** — open and save files via native OS dialogs. Supports `.js`, `.ts`, `.jsx`, `.tsx`, `.py`.
 - **Plugin system** — extend Monaco with custom completions, hover docs, snippets, or new languages. Drop a `.js` file in `~/Library/Application Support/XP Playground/plugins/` and it loads on startup.
 - **Tailwind autocomplete** — class suggestions fire inside `className`, `cn()`, `clsx()`, and `cva()` attributes.
-- **Line tracking** — every `console.log` entry shows its source line number. Hover an output entry to highlight the corresponding line in the editor.
+- **Errors with navigation** — TS/JS problems appear as squiggles in the editor and in the Output panel; click any problem or runtime error to jump to its line. Hover an entry to highlight it.
 - **Native macOS window** — hidden-inset titlebar with native traffic lights, an opaque window, and a native application menu with `⌘` shortcuts.
 
 ---
@@ -84,6 +84,10 @@ Editor → esbuild (main) → ESM blob → iframe import() → ReactDOM.createRo
 ### Vim mode
 
 The **VIM** dropdown in the titlebar selects `Desactivado`, `Vim` or `Neovim (mi config)`. Both active options call `initVimMode(editor, statusbarNode)` from `monaco-vim`, and the statusbar below the editor shows the current mode. Neovim mode applies the user's `~/.config/nvim` settings translated to Monaco: cyan cursor (`#00ffff` with `#1e1e2e` foreground), absolute line numbers, smooth scrolling and `Alt+J` / `Alt+K` to move the current line or visual selection down/up and reindent (from `lua/config/options.lua` and `lua/config/keymaps.lua`). The preference persists in `localStorage`.
+
+### TypeScript diagnostics
+
+Monaco is loaded from the bundled `monaco-editor` package (no CDN) with its TypeScript and editor workers (`src/monacoSetup.js`). Syntax, type and suggestion diagnostics appear as squiggles in the editor and are mirrored in a **Problemas** section at the top of the Output panel. Click a problem — or any console entry with a source line — to reveal and focus that line in the editor.
 
 ---
 

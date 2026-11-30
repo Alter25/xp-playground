@@ -18,7 +18,7 @@ function getTwClasses() {
 const MONACO_LANG = { jsx: 'javascript', tsx: 'typescript' }
 const MODEL_EXT  = { jsx: 'jsx', tsx: 'tsx', javascript: 'js', typescript: 'ts', python: 'py' }
 
-export default function Editor({ path, value, language = 'javascript', onChange, onEditorMount, onSave, onRun, vimVariant = 'off' }) {
+export default function Editor({ path, value, language = 'javascript', onChange, onEditorMount, onSave, onRun, onDiagnostics, vimVariant = 'off' }) {
   const monacoLang = MONACO_LANG[language] ?? language
   // Uri with the right extension so the TS worker activates JSX intellisense
   const modelPath = `${path}.${MODEL_EXT[language] ?? language}`
@@ -80,6 +80,8 @@ export default function Editor({ path, value, language = 'javascript', onChange,
     vimRef.current?.dispose()
     vimRef.current = null
   }, [])
+
+  const handleValidate = useCallback((markers) => onDiagnostics?.(markers), [onDiagnostics])
 
   const handleMount = useCallback((editor, monaco) => {
     editorRef.current = editor
@@ -290,6 +292,7 @@ export default function Editor({ path, value, language = 'javascript', onChange,
           lightbulb: { enabled: 'off' },
         }}
         onMount={handleMount}
+        onValidate={handleValidate}
       />
       <div ref={statusbarRef} className="vim-statusbar" />
     </div>
