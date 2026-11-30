@@ -63,7 +63,7 @@ export default function App() {
   } = useTabs(DEFAULT_CODE, 'tsx', 'Palette.tsx')
 
   const {
-    layout, outputStyle, mainDivClass, isVertical, consoleHeight,
+    layout, flexDirection, outputStyle, mainDivClass, isVertical, consoleHeight,
     handleLayoutChange, onMainDividerDown, onConsoleDividerDown,
   } = useLayout()
 
@@ -195,15 +195,25 @@ export default function App() {
     if (!editor || !monaco || !activeTab) return
     const model = editor.getModel()
     if (!model) return
-    const errors = (activeTab.output ?? []).filter(e => e.type === 'throw' && e.line != null)
-    monaco.editor.setModelMarkers(model, 'xp-runtime', errors.map(e => ({
-      severity: monaco.MarkerSeverity.Error,
-      message: e.values?.[0]?.display ?? 'Error',
-      startLineNumber: e.line,
-      endLineNumber: e.line,
-      startColumn: 1,
-      endColumn: model.getLineMaxColumn(e.line),
-    })))
+    const lineCount = model.getLineCount()
+    const errors = (activeTab.output ?? []).filter(
+      e => e.type === 'throw' && Number.isFinite(e.line)
+    )
+    try {
+      monaco.editor.setModelMarkers(model, 'xp-runtime', errors.map(e => {
+        const line = Math.min(Math.max(1, Math.trunc(e.line)), lineCount)
+        return {
+          severity: monaco.MarkerSeverity.Error,
+          message: e.values?.[0]?.display ?? 'Error',
+          startLineNumber: line,
+          endLineNumber: line,
+          startColumn: 1,
+          endColumn: model.getLineMaxColumn(line),
+        }
+      }))
+    } catch (err) {
+      console.error('[markers]', err)
+    }
   }, [activeTab?.output, activeTabId])
 
   const highlightLine = useCallback((line) => {
@@ -260,7 +270,7 @@ export default function App() {
         onTabClose={closeTab}
         onNewTab={addTab}
       />
-      <div className="workspace" style={{ flexDirection: layout }}>
+      <div className="workspace" style={{ flexDirection }}>
         <div className="editor-pane">
           <ErrorBoundary>
             <Editor

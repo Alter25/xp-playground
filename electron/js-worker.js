@@ -25,8 +25,14 @@ function serialize(val) {
 (async () => {
   const { code } = workerData
   const logs = []
+  const cjsModule = { exports: {} }
 
   const sandbox = {
+    module: cjsModule,
+    exports: cjsModule.exports,
+    require: (name) => {
+      throw new Error(`No se puede importar "${name}" en el playground`)
+    },
     console: {
       log:   (...args) => { const line = vmLine(new Error().stack); logs.push({ type: 'log',   values: args.map(serialize), line }) },
       error: (...args) => { const line = vmLine(new Error().stack); logs.push({ type: 'error', values: args.map(serialize), line }) },

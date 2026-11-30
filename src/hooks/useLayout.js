@@ -59,12 +59,15 @@ export default function useLayout() {
   }, [])
 
   const isVertical   = layout === 'col' || layout === 'col-reverse'
+  const flexDirection = layout === 'col' ? 'column'
+                      : layout === 'col-reverse' ? 'column-reverse'
+                      : layout
   const outputStyle  = isVertical ? { width: '100%', height: outputSize } : { width: outputSize }
   const mainDivClass = isVertical ? 'divider-h' : 'divider-v'
 
   return {
     layout, outputSize, consoleHeight,
-    isVertical, outputStyle, mainDivClass,
+    isVertical, flexDirection, outputStyle, mainDivClass,
     handleLayoutChange, onMainDividerDown, onConsoleDividerDown,
   }
 }

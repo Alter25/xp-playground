@@ -21,6 +21,27 @@ function parseEsbuildLine(err) {
   return m ? parseInt(m[1], 10) : null
 }
 
+// Worker line numbers refer to esbuild's generated code, which prepends CJS
+// helpers to modules. Clamp them so Monaco never receives an out-of-range line.
+function clampLine(line, lineCount) {
+  const n = Number(line)
+  if (!Number.isFinite(n)) return null
+  return Math.min(Math.max(1, Math.trunc(n)), lineCount)
+}
+
+function clampResultLines(result, lineCount) {
+  if (!result) return result
+  return {
+    ...result,
+    logs: Array.isArray(result.logs)
+      ? result.logs.map(entry => ({ ...entry, line: clampLine(entry.line, lineCount) }))
+      : [],
+    error: result.error
+      ? { ...result.error, line: clampLine(result.error.line, lineCount) }
+      : result.error,
+  }
+}
+
 // ── esbuild ───────────────────────────────────────────────────────────────────
 // ESM `import` is hoisted and evaluated before any code here runs.
 // esbuild captures ESBUILD_BINARY_PATH at module-load time, so we CANNOT set it
@@ -169,12 +190,16 @@ async function runJS(code, language) {
   //  - TS: quita tipos y transforma JSX si lo hubiera
   //  - JS: convierte import/export a require/module.exports para que node:vm pueda ejecutarlo
   const loader = language === 'typescript' ? 'ts' : 'js'
+  const lineCount = Math.max(1, code.split('\n').length)
   let jsCode
   try {
     const out = await getEsbuild().transform(code, { loader, target: 'esnext', format: 'cjs' })
     jsCode = out.code
   } catch (err) {
-    return { logs: [], result: undefined, error: { message: err.message, stack: err.stack, line: parseEsbuildLine(err) } }
+    return clampResultLines(
+      { logs: [], result: undefined, error: { message: err.message, stack: err.stack, line: parseEsbuildLine(err) } },
+      lineCount
+    )
   }
 
   // Ejecutar en Worker thread — no bloquea el main process (punto 4)
@@ -186,7 +211,7 @@ async function runJS(code, language) {
     const settle = (val) => {
       if (settled) return
       settled = true
-      resolve(val)
+      resolve(clampResultLines(val, lineCount))
     }
 
     // Timeout exterior: por si el worker se cuelga en código async (fetch, timers, etc.)
