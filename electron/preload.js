@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 contextBridge.exposeInMainWorld('xp', {
   platform:       process.platform,
   runCode:        (code, language)    => ipcRenderer.invoke('run-code', { code, language }),
+  cancelRun:      ()                  => ipcRenderer.invoke('cancel-run'),
   transformJSX:   (code, language)    => ipcRenderer.invoke('transform-jsx', { code, language }),
   getPlugins:     ()                  => ipcRenderer.invoke('get-plugins'),
   openPluginsDir: ()                  => ipcRenderer.invoke('open-plugins-dir'),

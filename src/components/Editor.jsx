@@ -94,6 +94,7 @@ export default function Editor({ path, value, language = 'javascript', onChange,
     const sharedCompilerOptions = {
       target: ts.ScriptTarget.ESNext,
       module: ts.ModuleKind.ESNext,
+      moduleDetection: 3,
       allowNonTsExtensions: true,
       jsx: jsxEmit,
       jsxImportSource: 'react',

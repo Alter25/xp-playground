@@ -42,6 +42,24 @@ function clampResultLines(result, lineCount) {
   }
 }
 
+const JS_TIMEOUT_MS = 3000
+const PYTHON_TIMEOUT_MS = 5000
+
+let activeRun = null
+let runGeneration = 0
+
+function cancelActiveRun() {
+  runGeneration++
+  const run = activeRun
+  activeRun = null
+  try { run?.cancel?.() } catch {}
+}
+
+ipcMain.handle('cancel-run', () => {
+  cancelActiveRun()
+  return true
+})
+
 // ── esbuild ───────────────────────────────────────────────────────────────────
 // ESM `import` is hoisted and evaluated before any code here runs.
 // esbuild captures ESBUILD_BINARY_PATH at module-load time, so we CANNOT set it
@@ -136,31 +154,42 @@ function resolvePython() {
 
 // ── Ejecución Python ──────────────────────────────────────────────────────────
 async function runPython(code) {
+  cancelActiveRun()
+  const generation = runGeneration
   const codeFile = path.join(tmpdir(), `xp_${Date.now()}.py`)
   fs.writeFileSync(codeFile, code, 'utf-8')
+
+  if (generation !== runGeneration) {
+    try { fs.unlinkSync(codeFile) } catch {}
+    return { logs: [], result: undefined, error: null, cancelled: true }
+  }
 
   return new Promise((resolve) => {
     const proc = spawn(resolvePython(), [RUNNER_PATH, codeFile])
 
-    let stdout = '', stderr = '', settled = false
+    let stdout = '', stderr = '', settled = false, cancelled = false
+    const token = { cancel() { cancelled = true; try { proc.kill() } catch {} } }
+    activeRun = token
 
     const settle = (val) => {
       if (settled) return
       settled = true
       clearTimeout(timer)
+      if (activeRun === token) activeRun = null
       try { fs.unlinkSync(codeFile) } catch {}
       resolve(val)
     }
 
     const timer = setTimeout(() => {
-      proc.kill()
-      settle({ logs: [], result: undefined, error: { message: 'Timeout: ejecución cancelada (>10s)', line: null } })
-    }, 10000)
+      try { proc.kill() } catch {}
+      settle({ logs: [], result: undefined, error: { message: `Tiempo de ejecución excedido (>${PYTHON_TIMEOUT_MS / 1000}s)`, line: null } })
+    }, PYTHON_TIMEOUT_MS)
 
     proc.stdout.on('data', d => { stdout += d })
     proc.stderr.on('data', d => { stderr += d })
 
     proc.on('close', () => {
+      if (cancelled) return settle({ logs: [], result: undefined, error: null, cancelled: true })
       try {
         const data = JSON.parse(stdout)
         const logs = data.logs.map(entry => ({
@@ -189,12 +218,16 @@ async function runJS(code, language) {
   // Compilar siempre a CJS via esbuild (async, no bloquea):
   //  - TS: quita tipos y transforma JSX si lo hubiera
   //  - JS: convierte import/export a require/module.exports para que node:vm pueda ejecutarlo
+  cancelActiveRun()
+  const generation = runGeneration
   const loader = language === 'typescript' ? 'ts' : 'js'
   const lineCount = Math.max(1, code.split('\n').length)
   let jsCode
+  let sourceMap
   try {
-    const out = await getEsbuild().transform(code, { loader, target: 'esnext', format: 'cjs' })
+    const out = await getEsbuild().transform(code, { loader, target: 'esnext', format: 'cjs', sourcemap: true })
     jsCode = out.code
+    sourceMap = out.map
   } catch (err) {
     return clampResultLines(
       { logs: [], result: undefined, error: { message: err.message, stack: err.stack, line: parseEsbuildLine(err) } },
@@ -202,29 +235,41 @@ async function runJS(code, language) {
     )
   }
 
+  if (generation !== runGeneration) {
+    return { logs: [], result: undefined, error: null, cancelled: true }
+  }
+
   // Ejecutar en Worker thread — no bloquea el main process (punto 4)
   return new Promise((resolve) => {
     const workerPath = path.join(__dirname, 'js-worker.js')
-    const worker = new Worker(workerPath, { workerData: { code: jsCode } })
+    const worker = new Worker(workerPath, {
+      workerData: { code: jsCode, map: sourceMap, timeout: JS_TIMEOUT_MS },
+    })
 
-    let settled = false
+    let settled = false, cancelled = false
+    const token = { cancel() { cancelled = true; worker.terminate() } }
+    activeRun = token
+
     const settle = (val) => {
       if (settled) return
       settled = true
+      clearTimeout(timer)
+      if (activeRun === token) activeRun = null
       resolve(clampResultLines(val, lineCount))
     }
 
     // Timeout exterior: por si el worker se cuelga en código async (fetch, timers, etc.)
     const timer = setTimeout(() => {
       worker.terminate()
-      settle({ logs: [], result: undefined, error: { message: 'Timeout: ejecución cancelada (>10s)', line: null } })
-    }, 12000)
+      settle({ logs: [], result: undefined, error: { message: `Tiempo de ejecución excedido (>${JS_TIMEOUT_MS / 1000}s)`, line: null } })
+    }, JS_TIMEOUT_MS + 1000)
 
     worker.on('message', (result) => { clearTimeout(timer); settle(result) })
     worker.on('error',   (err)    => { clearTimeout(timer); settle({ logs: [], result: undefined, error: { message: err.message, line: null } }) })
     worker.on('exit',    (code)   => {
       clearTimeout(timer)
-      if (code !== 0) settle({ logs: [], result: undefined, error: { message: `Worker terminó inesperadamente`, line: null } })
+      if (cancelled) settle({ logs: [], result: undefined, error: null, cancelled: true })
+      else if (code !== 0) settle({ logs: [], result: undefined, error: { message: `Worker terminó inesperadamente`, line: null } })
     })
   })
 }

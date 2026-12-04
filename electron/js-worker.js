@@ -1,11 +1,17 @@
 import { workerData, parentPort } from 'node:worker_threads'
 import vm from 'node:vm'
+import { createLineMapper } from './sourcemap.js'
 
 const VM_FILENAME = 'playground.js'
 
+let lineMapper = line => line
+
 function vmLine(stack) {
   const m = (stack || '').match(/playground\.js:(\d+)/)
-  return m ? parseInt(m[1], 10) : null
+  if (!m) return null
+  const generatedLine = parseInt(m[1], 10) - 1
+  const originalLine = lineMapper(generatedLine)
+  return originalLine ?? generatedLine
 }
 
 function serialize(val) {
@@ -23,7 +29,8 @@ function serialize(val) {
 };
 
 (async () => {
-  const { code } = workerData
+  const { code, map, timeout } = workerData
+  lineMapper = createLineMapper(map)
   const logs = []
   const cjsModule = { exports: {} }
 
@@ -52,15 +59,14 @@ function serialize(val) {
   try {
     const wrapped = `(async () => {\n${code}\n})()`
     const script  = new vm.Script(wrapped, { filename: VM_FILENAME })
-    const result  = await script.runInContext(sandbox, { timeout: 10000 })
+    const result  = await script.runInContext(sandbox, { timeout: timeout ?? 3000 })
     parentPort.postMessage({
       logs,
       result: result !== undefined ? serialize(result) : undefined,
       error: null,
     })
   } catch (err) {
-    const rawLine = vmLine(err.stack)
-    const line    = rawLine != null ? rawLine - 1 : null
+    const line = vmLine(err.stack)
     parentPort.postMessage({
       logs,
       result: undefined,
