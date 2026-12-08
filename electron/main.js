@@ -10,6 +10,16 @@ import installMenu from './menu.js'
 
 app.setName('XP Playground')
 
+const gotSingleInstanceLock = app.requestSingleInstanceLock()
+if (!gotSingleInstanceLock) app.quit()
+
+app.on('second-instance', () => {
+  const win = BrowserWindow.getAllWindows()[0]
+  if (!win) return
+  if (win.isMinimized()) win.restore()
+  win.focus()
+})
+
 const _require = createRequire(import.meta.url)
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -48,6 +58,10 @@ const PYTHON_TIMEOUT_MS = 5000
 let activeRun = null
 let runGeneration = 0
 
+let hasUnsavedChanges = false
+let forceQuit = false
+let closePromptOpen = false
+
 function cancelActiveRun() {
   runGeneration++
   const run = activeRun
@@ -59,6 +73,30 @@ ipcMain.handle('cancel-run', () => {
   cancelActiveRun()
   return true
 })
+
+ipcMain.on('set-dirty-state', (_event, dirty) => {
+  hasUnsavedChanges = !!dirty
+})
+
+ipcMain.handle('confirm-close-tab', async (event, fileName) => {
+  const win = BrowserWindow.fromWebContents(event.sender)
+  return confirmDiscardChanges(
+    win,
+    '¿Cerrar la pestaña?',
+    `"${fileName || 'Sin título'}" tiene cambios sin guardar.`,
+  )
+})
+
+function confirmDiscardChanges(win, message, detail) {
+  return dialog.showMessageBox(win, {
+    type: 'warning',
+    buttons: ['Cerrar sin guardar', 'Cancelar'],
+    defaultId: 1,
+    cancelId: 1,
+    message,
+    detail,
+  }).then(result => result.response === 0)
+}
 
 // ── esbuild ───────────────────────────────────────────────────────────────────
 // ESM `import` is hoisted and evaluated before any code here runs.
@@ -85,6 +123,8 @@ function getEsbuild() {
 
 // ── Ventana ───────────────────────────────────────────────────────────────────
 function createWindow() {
+  forceQuit = false
+  hasUnsavedChanges = false
   const win = new BrowserWindow({
     width: 1200,
     height: 750,
@@ -101,6 +141,18 @@ function createWindow() {
     },
   })
   win.once('ready-to-show', () => win.show())
+  win.on('close', (event) => {
+    if (forceQuit || !hasUnsavedChanges) return
+    event.preventDefault()
+    if (closePromptOpen) return
+    closePromptOpen = true
+    confirmDiscardChanges(win, '¿Cerrar XP Playground?', 'Hay cambios sin guardar.').then((ok) => {
+      closePromptOpen = false
+      if (!ok) return
+      forceQuit = true
+      win.close()
+    })
+  })
   if (process.env.VITE_DEV_SERVER_URL) {
     win.loadURL(process.env.VITE_DEV_SERVER_URL)
   } else {
@@ -133,9 +185,13 @@ try:
 except SystemExit:
     pass
 except Exception as _e:
-    _tb = traceback.extract_tb(sys.exc_info()[2])
-    _line = _tb[-1].lineno if _tb else None
-    _logs.append({'type': 'error', 'line': _line, 'value': str(_e), 'stack': traceback.format_exc()})
+    _tb = [f for f in traceback.extract_tb(sys.exc_info()[2]) if f.filename == 'playground.py']
+    if isinstance(_e, SyntaxError) and _e.lineno is not None:
+        _line = _e.lineno
+    else:
+        _line = _tb[-1].lineno if _tb else None
+    _stack = ''.join(traceback.format_list(_tb)) + ''.join(traceback.format_exception_only(type(_e), _e))
+    _logs.append({'type': 'error', 'line': _line, 'value': str(_e), 'stack': _stack})
 
 sys.stdout.write(json.dumps({'logs': _logs}))
 `
@@ -247,7 +303,7 @@ async function runJS(code, language) {
     })
 
     let settled = false, cancelled = false
-    const token = { cancel() { cancelled = true; worker.terminate() } }
+    const token = { cancel() { cancelled = true; worker.terminate().catch(() => {}) } }
     activeRun = token
 
     const settle = (val) => {
@@ -255,12 +311,12 @@ async function runJS(code, language) {
       settled = true
       clearTimeout(timer)
       if (activeRun === token) activeRun = null
+      worker.terminate().catch(() => {})
       resolve(clampResultLines(val, lineCount))
     }
 
     // Timeout exterior: por si el worker se cuelga en código async (fetch, timers, etc.)
     const timer = setTimeout(() => {
-      worker.terminate()
       settle({ logs: [], result: undefined, error: { message: `Tiempo de ejecución excedido (>${JS_TIMEOUT_MS / 1000}s)`, line: null } })
     }, JS_TIMEOUT_MS + 1000)
 
@@ -367,7 +423,22 @@ ipcMain.handle('open-plugins-dir', async () => {
   shell.openPath(dir)
 })
 
+app.on('before-quit', (event) => {
+  if (forceQuit || !hasUnsavedChanges) return
+  event.preventDefault()
+  if (closePromptOpen) return
+  closePromptOpen = true
+  const win = BrowserWindow.getAllWindows()[0]
+  confirmDiscardChanges(win, '¿Salir de XP Playground?', 'Hay cambios sin guardar.').then((ok) => {
+    closePromptOpen = false
+    if (!ok) return
+    forceQuit = true
+    app.quit()
+  })
+})
+
 app.whenReady().then(() => {
+  if (!gotSingleInstanceLock) return
   fs.writeFileSync(RUNNER_PATH, PYTHON_RUNNER, 'utf-8')
   app.setAboutPanelOptions({
     applicationName: 'XP Playground',

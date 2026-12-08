@@ -22,11 +22,14 @@ const reactResult = buildSync({
   stdin: {
     contents: `
       import * as React from 'react';
+      import * as ReactDOM from 'react-dom';
       import * as ReactDOMClient from 'react-dom/client';
       import * as ReactJSXRuntime from 'react/jsx-runtime';
+      import * as ReactJSXDevRuntime from 'react/jsx-dev-runtime';
       globalThis.React = React;
-      globalThis.ReactDOM = ReactDOMClient;
+      globalThis.ReactDOM = { ...ReactDOM, ...ReactDOMClient };
       globalThis['react/jsx-runtime'] = ReactJSXRuntime;
+      globalThis['react/jsx-dev-runtime'] = ReactJSXDevRuntime;
     `,
     resolveDir: ROOT,
   },

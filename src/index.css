@@ -48,3 +48,10 @@ button:disabled {
   opacity: 0.4;
   cursor: not-allowed;
 }
+
+input,
+textarea,
+select {
+  user-select: text;
+  -webkit-user-select: text;
+}

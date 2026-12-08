@@ -3,6 +3,7 @@ import './Output.css'
 
 const TYPE_COLORS = {
   log:    'var(--text)',
+  debug:  'var(--text-muted)',
   info:   'var(--blue)',
   warn:   'var(--yellow)',
   error:  'var(--red)',
@@ -22,7 +23,7 @@ const VALUE_COLORS = {
 }
 
 const ICON = {
-  log: '', info: 'ℹ', warn: '⚠', error: '✕', throw: '✕', return: '←', table: '⊞',
+  log: '', debug: '·', info: 'ℹ', warn: '⚠', error: '✕', throw: '✕', return: '←', table: '⊞',
 }
 
 const DIAGNOSTIC_ICON = { 8: '✕', 4: '⚠', 2: 'ℹ', 1: '•' }

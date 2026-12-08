@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('xp', {
   openFile:       ()                  => ipcRenderer.invoke('file-open'),
   saveFile:       (filePath, content) => ipcRenderer.invoke('file-save', { filePath, content }),
   saveFileAs:     (content, language) => ipcRenderer.invoke('file-save-as', { content, language }),
+  setDirtyState:  (dirty)             => ipcRenderer.send('set-dirty-state', dirty),
+  confirmCloseTab: (fileName)         => ipcRenderer.invoke('confirm-close-tab', fileName),
   onMenuAction:   (callback)          => {
     const listener = (_event, action) => callback(action)
     ipcRenderer.on('menu-action', listener)

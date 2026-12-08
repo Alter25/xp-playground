@@ -124,14 +124,14 @@ export default defineConfig({
 ```json
 "scripts": {
   "dev":                "vite",
-  "electron:dev":       "concurrently \"vite\" \"wait-on http://localhost:5173 && electron .\"",
-  "electron:build":     "vite build && electron-builder --mac --arm64",
-  "electron:build:dir": "vite build && electron-builder --mac --arm64 --dir"
+  "electron:dev":       "vite",
+  "electron:build":     "node scripts/gen-preview-bundles.mjs && vite build && electron-builder --mac --arm64",
+  "electron:build:dir": "node scripts/gen-preview-bundles.mjs && vite build && electron-builder --mac --arm64 --dir"
 }
 ```
 
 > [!tip] Para desarrollar
-> Ejecuta `npm run electron:dev`. Vite arranca el dev server y Electron espera a que esté listo antes de abrir la ventana.
+> Ejecuta `npm run electron:dev`. Vite arranca el dev server y `vite-plugin-electron` lanza Electron automáticamente cuando el build está listo.
 
 ---
 
@@ -482,20 +482,26 @@ async function runJS(code, language) {
   // 2. Crear sandbox con console personalizado
   const sandbox = {
     console: {
-      log:  (...args) => logs.push({ type: 'log',  values: args.map(serialize), line: vmLine(new Error().stack) }),
-      warn: (...args) => logs.push({ type: 'warn', values: args.map(serialize), line: vmLine(new Error().stack) }),
+      log:   (...args) => logs.push({ type: 'log',   values: args.map(serialize), line: vmLine(new Error().stack) }),
+      debug: (...args) => logs.push({ type: 'debug', values: args.map(serialize), line: vmLine(new Error().stack) }),
+      warn:  (...args) => logs.push({ type: 'warn',  values: args.map(serialize), line: vmLine(new Error().stack) }),
       // ...
     },
-    Promise, JSON, Math, Date, Array, Object, /* ... globales seguros */
+    setTimeout, clearTimeout, setInterval, clearInterval,
     fetch: globalThis.fetch,
   }
   vm.createContext(sandbox)
+
+  // module/exports se crean dentro del contexto para que instanceof use el realm del sandbox
+  const cjsModule = vm.runInContext('({ exports: {} })', sandbox)
+  sandbox.module = cjsModule
+  sandbox.exports = cjsModule.exports
 
   // 3. Ejecutar con timeout
   try {
     const wrapped = `(async () => {\n${jsCode}\n})()`
     const script  = new vm.Script(wrapped, { filename: VM_FILENAME })
-    const result  = await script.runInContext(sandbox, { timeout: 10000 })
+    const result  = await script.runInContext(sandbox, { timeout: 3000 })
     return { logs, result: result !== undefined ? serialize(result) : undefined, error: null }
   } catch (err) {
     const line = vmLine(err.stack)
@@ -515,7 +521,7 @@ function serialize(val) {
   if (typeof val === 'function') return { type: 'function',  display: `[Function: ${val.name || 'anonymous'}]` }
   if (typeof val === 'number')   return { type: 'number',    display: String(val) }
   if (typeof val === 'string')   return { type: 'string',    display: JSON.stringify(val) }
-  if (val instanceof Error)      return { type: 'error',     display: `${val.name}: ${val.message}` }
+  if (utilTypes.isNativeError(val)) return { type: 'error',  display: `${val.name}: ${val.message}` }
   try {
     return { type: typeof val, display: JSON.stringify(val, null, 2) }
   } catch {
@@ -609,8 +615,8 @@ async function runPython(code) {
     let stdout = '', stderr = ''
     const timer = setTimeout(() => {
       proc.kill()
-      resolve({ logs: [], error: { message: 'Timeout (>10s)', line: null } })
-    }, 10000)
+      resolve({ logs: [], error: { message: 'Timeout (>5s)', line: null } })
+    }, 5000)
 
     proc.stdout.on('data', d => { stdout += d })
     proc.stderr.on('data', d => { stderr += d })
@@ -856,11 +862,14 @@ function bundleReactForPreview() {
     stdin: {
       contents: `
         import * as React from 'react';
+        import * as ReactDOM from 'react-dom';
         import * as ReactDOMClient from 'react-dom/client';
         import * as ReactJSXRuntime from 'react/jsx-runtime';
+        import * as ReactJSXDevRuntime from 'react/jsx-dev-runtime';
         globalThis.React = React;
-        globalThis.ReactDOM = ReactDOMClient;
+        globalThis.ReactDOM = { ...ReactDOM, ...ReactDOMClient };
         globalThis['react/jsx-runtime'] = ReactJSXRuntime;
+        globalThis['react/jsx-dev-runtime'] = ReactJSXDevRuntime;
       `,
       resolveDir: path.join(__dirname, '..'),
     },
@@ -885,17 +894,32 @@ El código transformado del usuario tiene imports como `import { useState } from
 const REACT_SHIM =
   "data:text/javascript,const R=globalThis.React;" +
   "export default R;" +
-  "export const {useState,useEffect,useRef,useCallback,...}=R;"
+  "export const {Children,Component,Fragment,StrictMode,Suspense,memo,forwardRef,lazy," +
+  "createElement,createContext,createRef,cloneElement,isValidElement," +
+  "useState,useEffect,useRef,useCallback,useMemo,useContext,useReducer,useId," +
+  "useDeferredValue,useLayoutEffect,useImperativeHandle,useSyncExternalStore," +
+  "useTransition,useDebugValue,useInsertionEffect,useOptimistic,useActionState," +
+  "startTransition,version,...}=R;"
 
 const JSX_RT_SHIM =
   "data:text/javascript,const J=globalThis['react/jsx-runtime'];" +
   "export const {jsx,jsxs,Fragment}=J;"
 
+const JSX_DEV_RT_SHIM =
+  "data:text/javascript,const D=globalThis['react/jsx-dev-runtime'];const J=globalThis['react/jsx-runtime'];" +
+  "export const jsxDEV=(D&&D.jsxDEV)||J.jsx;export const Fragment=J.Fragment;export default D;"
+
+const REACT_DOM_SHIM =
+  "data:text/javascript,const RD=globalThis.ReactDOM;" +
+  "export const {createRoot,hydrateRoot,createPortal,flushSync,...}=RD;"
+
 const IMPORT_MAP = JSON.stringify({
   imports: {
-    "react":              REACT_SHIM,
-    "react/jsx-runtime":  JSX_RT_SHIM,
-    "react-dom/client":   "data:text/javascript,const RD=globalThis.ReactDOM;export const {createRoot}=RD;",
+    "react":                 REACT_SHIM,
+    "react-dom":             REACT_DOM_SHIM,
+    "react-dom/client":      REACT_DOM_SHIM,
+    "react/jsx-runtime":     JSX_RT_SHIM,
+    "react/jsx-dev-runtime": JSX_DEV_RT_SHIM,
   }
 })
 ```

@@ -5,7 +5,7 @@
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "vite",
-    "electron:dev": "concurrently \"vite\" \"wait-on http://localhost:5173 && electron .\"",
+    "electron:dev": "vite",
     "electron:build": "node scripts/gen-preview-bundles.mjs && vite build && electron-builder --mac --arm64",
     "electron:build:dir": "node scripts/gen-preview-bundles.mjs && vite build && electron-builder --mac --arm64 --dir"
   },

@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react'
+import { useState, useCallback, useMemo, useRef, useEffect } from 'react'
 
 const STORAGE_KEY = 'xp-tabs'
 
@@ -22,10 +22,11 @@ function loadSaved() {
     const saved = JSON.parse(raw)
     if (!saved?.tabs?.length) return null
     // Restore runtime fields that aren't persisted
-    return {
-      tabs: saved.tabs.map(t => ({ ...t, output: [], execTime: null, previewCode: null })),
-      activeTabId: saved.activeTabId,
-    }
+    const tabs = saved.tabs.map(t => ({ ...t, output: [], execTime: null, previewCode: null }))
+    const activeTabId = tabs.some(t => t.id === saved.activeTabId)
+      ? saved.activeTabId
+      : tabs[0].id
+    return { tabs, activeTabId }
   } catch { return null }
 }
 
@@ -53,8 +54,38 @@ export default function useTabs(defaultCode, defaultLanguage, defaultFileName) {
     () => saved?.activeTabId ?? fallbackTab.id
   )
 
+  const persistTimerRef = useRef(null)
+  const latestRef = useRef({ tabs, activeTabId })
+  latestRef.current = { tabs, activeTabId }
+
+  // Immediate write, cancels any pending debounced write
   const persist = useCallback((nextTabs, nextActiveId) => {
+    clearTimeout(persistTimerRef.current)
+    persistTimerRef.current = null
     persistTabs(nextTabs, nextActiveId)
+  }, [])
+
+  // Debounced write for high-frequency changes (typing)
+  const persistSoon = useCallback((nextTabs, nextActiveId) => {
+    clearTimeout(persistTimerRef.current)
+    persistTimerRef.current = setTimeout(() => {
+      persistTimerRef.current = null
+      persistTabs(nextTabs, nextActiveId)
+    }, 250)
+  }, [])
+
+  useEffect(() => {
+    const flush = () => {
+      if (!persistTimerRef.current) return
+      clearTimeout(persistTimerRef.current)
+      persistTimerRef.current = null
+      persistTabs(latestRef.current.tabs, latestRef.current.activeTabId)
+    }
+    window.addEventListener('beforeunload', flush)
+    return () => {
+      window.removeEventListener('beforeunload', flush)
+      flush()
+    }
   }, [])
 
   const setActiveTabId = useCallback((id) => {
@@ -68,10 +99,10 @@ export default function useTabs(defaultCode, defaultLanguage, defaultFileName) {
       // Only persist non-ephemeral updates (skip output/execTime/previewCode)
       const hasCodeChange = 'code' in updates || 'language' in updates ||
         'fileName' in updates || 'filePath' in updates || 'isDirty' in updates
-      if (hasCodeChange) persist(next, activeTabId)
+      if (hasCodeChange) persistSoon(next, activeTabId)
       return next
     })
-  }, [activeTabId, persist])
+  }, [activeTabId, persistSoon])
 
   const addTab = useCallback((overrides = {}) => {
     const tab = createTab(overrides)

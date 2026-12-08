@@ -217,6 +217,22 @@ function reactProvider(monaco) {
 }
 
 // ─── JSX Emmet-style tag snippets ─────────────────────────────────────────────
+const JSX_EMBED_SKIP = new Set([
+  // Keywords / contextual keywords
+  'as', 'async', 'await', 'break', 'case', 'catch', 'class', 'const', 'continue',
+  'debugger', 'default', 'delete', 'do', 'else', 'enum', 'export', 'extends',
+  'false', 'finally', 'for', 'from', 'function', 'get', 'if', 'implements', 'import',
+  'in', 'instanceof', 'interface', 'let', 'new', 'null', 'of', 'package', 'private',
+  'protected', 'public', 'return', 'set', 'static', 'super', 'switch', 'this',
+  'throw', 'true', 'try', 'typeof', 'undefined', 'var', 'void', 'while', 'with', 'yield',
+  // Globals / common identifiers that are not HTML tags
+  'alert', 'clearInterval', 'clearTimeout', 'confirm', 'console', 'document',
+  'event', 'exports', 'fetch', 'globalThis', 'history', 'localStorage', 'location',
+  'module', 'navigator', 'performance', 'process', 'prompt', 'props', 'ref',
+  'requestAnimationFrame', 'require', 'sessionStorage', 'setInterval', 'setTimeout',
+  'state', 'window',
+])
+
 export function registerJSXEmmet(monaco) {
   for (const lang of ['javascript', 'typescript']) {
     monaco.languages.registerCompletionItemProvider(lang, {
@@ -235,6 +251,7 @@ export function registerJSXEmmet(monaco) {
         if (!m) return null
 
         const tag = m[1], cls = m[2]?.slice(1), id = m[3]?.slice(1)
+        if (JSX_EMBED_SKIP.has(tag)) return null
         const classAttr = cls ? ` className="${cls}"` : ''
         const idAttr    = id  ? ` id="${id}"` : ''
 

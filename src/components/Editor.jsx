@@ -81,7 +81,9 @@ export default function Editor({ path, value, language = 'javascript', onChange,
     vimRef.current = null
   }, [])
 
-  const handleValidate = useCallback((markers) => onDiagnostics?.(markers), [onDiagnostics])
+  const handleValidate = useCallback((markers) => {
+    onDiagnostics?.((markers ?? []).filter(m => m.owner !== 'xp-runtime'))
+  }, [onDiagnostics])
 
   const handleMount = useCallback((editor, monaco) => {
     editorRef.current = editor

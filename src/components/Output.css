@@ -47,6 +47,8 @@
   padding: 4px 0;
   font-family: 'Fira Code', 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
   font-size: 13px;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .output-empty {
@@ -188,6 +190,8 @@
   line-height: 1.5;
   color: var(--text);
   transition: background 0.1s;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .diagnostic:hover {

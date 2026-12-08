@@ -59,7 +59,7 @@ Vite starts a dev server and Electron loads from it with hot reload.
 
 ### JavaScript and TypeScript
 
-Code runs inside a `node:vm` sandbox in the Electron main process. A custom `console` object captures every `log`, `warn`, `error`, and `table` call along with its source line number (extracted from the stack trace). TypeScript is transpiled on the fly with `esbuild` before entering the sandbox. Execution has a 10-second timeout.
+Code runs inside a `node:vm` sandbox in the Electron main process. A custom `console` object captures every `log`, `debug`, `dir`, `warn`, `error`, `table`, `time`, and `timeEnd` call along with its source line number (extracted from the stack trace). TypeScript is transpiled on the fly with `esbuild` before entering the sandbox. Execution times out after 3 seconds for JavaScript/TypeScript and 5 seconds for Python.
 
 ```
 Editor (renderer) → IPC → node:vm sandbox (main) → serialized output → IPC → Output panel (renderer)
@@ -74,8 +74,8 @@ Python code is written to a temporary file and executed as a child process. The 
 Transformation and rendering involve three stages:
 
 1. **Transform** — `esbuild` (in the main process) converts JSX/TSX to ESM with `jsx: 'automatic'`, externalizing React.
-2. **Bundle** — React 19 ships no UMD builds, so at startup the app bundles React, ReactDOM, and `react/jsx-runtime` as IIFE globals using `esbuild`.
-3. **Iframe** — the transformed component is loaded into a sandboxed `<iframe>` via a Blob URL and `import()`. An import map resolves `"react"` and `"react/jsx-runtime"` to data URIs that re-export from the IIFE globals. `@tailwindcss/browser` is injected into the iframe and uses `MutationObserver` to generate Tailwind styles in real time.
+2. **Bundle** — React 19 ships no UMD builds, so at startup the app bundles React, ReactDOM, and the JSX runtimes as IIFE globals using `esbuild`.
+3. **Iframe** — the transformed component is loaded into a sandboxed `<iframe>` via a Blob URL and `import()`. An import map resolves `"react"`, `"react-dom"`, and the JSX runtimes to data URIs that re-export from the IIFE globals. `@tailwindcss/browser` is injected into the iframe and uses `MutationObserver` to generate Tailwind styles in real time.
 
 ```
 Editor → esbuild (main) → ESM blob → iframe import() → ReactDOM.createRoot → live preview
